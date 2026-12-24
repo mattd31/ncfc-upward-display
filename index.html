@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NCFC Upward Basketball — Gym Display &amp; Scoreboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Oswald for bold scoreboard digits -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ncfc: {
+              navy: '#17222f',
+              deep: '#0f1721',
+              panel: '#1f2e40',
+              teal: '#66cdd4',
+              orange: '#e8601c',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Oswald', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #17222f;
+      color: #ffffff;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow: hidden; /* Lock 16:9 TV viewport with zero scrollbars */
+      user-select: none;
+    }
+
+    /* Subtle radial court glow for depth */
+    .gym-bg {
+      background:
+        radial-gradient(circle at 20% 25%, rgba(102, 205, 212, 0.10), transparent 42%),
+        radial-gradient(circle at 80% 75%, rgba(232, 96, 28, 0.10), transparent 42%),
+        linear-gradient(180deg, #121b26 0%, #17222f 50%, #101822 100%);
+    }
+
+    .score-digit {
+      font-family: 'Oswald', 'Inter', sans-serif;
+      font-variant-numeric: tabular-nums;
+      line-height: 0.92;
+      text-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .clock-digit {
+      font-family: 'Oswald', 'Inter', sans-serif;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+    }
+
+    /* Buzzer flash animation when game clock hits 0:00 */
+    @keyframes buzzerFlash {
+      0%, 100% { box-shadow: inset 0 0 0 0 rgba(232, 96, 28, 0); }
+      50% { box-shadow: inset 0 0 90px 18px rgba(232, 96, 28, 0.65); }
+    }
+    .buzzer-active {
+      animation: buzzerFlash 0.55s ease-in-out infinite;
+    }
+
+    /* Smooth control bar collapse */
+    #topControls {
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    body.tv-clean #topControls {
+      transform: translateY(-110%);
+      opacity: 0;
+      pointer-events: none;
+      position: fixed;
+      top: 0; left: 0; right: 0;
+    }
+    body.tv-clean .control-only {
+      display: none !important;
+    }
+
+    /* Floating subtle gear button when controls are hidden */
+    #floatingToggle {
+      opacity: 0.18;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #floatingToggle:hover {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+
+    /* Custom scrollbars inside modals only */
+    .modal-scroll::-webkit-scrollbar {
+      width: 8px;
+    }
+    .modal-scroll::-webkit-scrollbar-thumb {
+      background: rgba(102, 205, 212, 0.4);
+      border-radius: 9999px;
+    }
+
+    /* Responsive sizing helpers for 1080p TVs and smaller laptops */
+    .team-name-split {
+      font-size: clamp(2.1rem, 4.4vw, 4.8rem);
+      line-height: 1.02;
+    }
+    .team-name-solo {
+      font-size: clamp(3rem, 6.2vw, 6.6rem);
+      line-height: 1.0;
+    }
+    .logo-split {
+      width: clamp(140px, 19vw, 270px);
+      height: clamp(140px, 19vw, 270px);
+    }
+    .logo-solo {
+      width: clamp(190px, 26vw, 350px);
+      height: clamp(190px, 26vw, 350px);
+    }
+    .logo-game {
+      width: clamp(110px, 14vw, 200px);
+      height: clamp(110px, 14vw, 200px);
+    }
+    .score-big {
+      font-size: clamp(5rem, 13.5vw, 13.5rem);
+    }
+  </style>
+</head>
+<body class="gym-bg h-screen w-screen flex flex-col justify-between overflow-hidden">
+
+  <!-- ===================== TOP CONTROL BAR ===================== -->
+  <header id="topControls" class="z-30 bg-ncfc-deep/95 backdrop-blur border-b border-white/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <!-- Left: Brand + Mode Switcher -->
+    <div class="flex items-center gap-3 flex-wrap">
+      <div class="flex items-center gap-2 pr-2 border-r border-white/15">
+        <!-- Mini White Star Icon -->
+        <svg class="w-6 h-6 text-white shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/>
+        </svg>
+        <div class="leading-tight">
+          <div class="text-xs font-extrabold tracking-widest text-ncfc-teal uppercase">NCFC Sports</div>
+          <div class="text-sm font-black tracking-tight text-white">Upward Gym Display</div>
+        </div>
+      </div>
+
+      <!-- Mode Buttons -->
+      <div class="inline-flex rounded-xl bg-ncfc-panel p-1 border border-white/10">
+        <button id="btnModePractice" onclick="setMode('practice')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer">
+          Practice Mode
+        </button>
+        <button id="btnModeGame" onclick="setMode('game')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer">
+          Game Scoreboard
+        </button>
+      </div>
+    </div>
+
+    <!-- Center: Dynamic Controls (Practice OR Game) -->
+    <div id="practiceControls" class="flex items-center gap-2 flex-wrap">
+      <button onclick="shiftPracticeSlot(-1)" title="Previous Slot" class="px-2.5 py-1.5 rounded-lg bg-ncfc-panel hover:bg-white/15 border border-white/10 text-xs font-bold cursor-pointer">◀</button>
+      <select id="practiceSlotSelect" onchange="selectPracticeSlot(this.value)" class="bg-ncfc-panel border border-white/15 text-white text-xs sm:text-sm font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-ncfc-teal"></select>
+      <button onclick="shiftPracticeSlot(1)" title="Next Slot" class="px-2.5 py-1.5 rounded-lg bg-ncfc-panel hover:bg-white/15 border border-white/10 text-xs font-bold cursor-pointer">▶</button>
+
+      <!-- AV View Switcher -->
+      <div class="inline-flex rounded-lg bg-ncfc-panel p-0.5 border border-white/10">
+        <button id="btnViewSplit" onclick="setPracticeView('split')" class="px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">Split 50/50</button>
+        <button id="btnViewA" onclick="setPracticeView('courtA')" class="px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">Court A</button>
+        <button id="btnViewB" onclick="setPracticeView('courtB')" class="px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">Court B</button>
+      </div>
+
+      <!-- Practice Timer Controls -->
+      <div class="inline-flex items-center gap-1 bg-ncfc-panel border border-white/10 rounded-lg px-2 py-1">
+        <button onclick="togglePracticeTimer()" id="btnPracticeTimerToggle" class="text-xs font-bold text-ncfc-teal hover:underline cursor-pointer">Start Timer</button>
+        <span class="text-white/25">|</span>
+        <button onclick="resetPracticeTimer()" class="text-xs font-bold text-white/75 hover:text-white cursor-pointer">Reset</button>
+        <span class="text-white/25">|</span>
+        <button onclick="toggleWelcomeBanner()" id="btnWelcomeToggle" class="text-xs font-bold text-white/75 hover:text-white cursor-pointer">Banner: ON</button>
+      </div>
+    </div>
+
+    <div id="gameControls" class="hidden flex items-center gap-2 flex-wrap">
+      <select id="gameWeekSelect" onchange="filterGamesByWeek(this.value)" class="bg-ncfc-panel border border-white/15 text-white text-xs sm:text-sm font-semibold rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-ncfc-teal">
+        <option value="1">Week 1 (Jan 15–16)</option>
+        <option value="2">Week 2 (Jan 22–23)</option>
+        <option value="3">Week 3 (Jan 29–30)</option>
+        <option value="4">Week 4 (Feb 5–6)</option>
+        <option value="5">Week 5 (Feb 12–13)</option>
+        <option value="6">Week 6 (Feb 19–20)</option>
+      </select>
+      <button onclick="shiftGame(-1)" title="Previous Game" class="px-2.5 py-1.5 rounded-lg bg-ncfc-panel hover:bg-white/15 border border-white/10 text-xs font-bold cursor-pointer">◀</button>
+      <select id="gameSelect" onchange="selectGameByIndex(this.value)" class="bg-ncfc-panel border border-white/15 text-white text-xs sm:text-sm font-semibold rounded-lg px-2.5 py-1.5 max-w-[260px] focus:outline-none focus:ring-2 focus:ring-ncfc-teal"></select>
+      <button onclick="shiftGame(1)" title="Next Game" class="px-2.5 py-1.5 rounded-lg bg-ncfc-panel hover:bg-white/15 border border-white/10 text-xs font-bold cursor-pointer">▶</button>
+
+      <button id="btnToggleScores" onclick="toggleShowScores()" class="px-2.5 py-1.5 rounded-lg bg-ncfc-panel hover:bg-white/15 border border-white/15 text-xs font-bold text-ncfc-teal cursor-pointer">
+        Scores: ON
+      </button>
+      <button onclick="openControllerWindow()" class="px-2.5 py-1.5 rounded-lg bg-ncfc-panel hover:bg-white/15 border border-white/15 text-xs font-bold text-white/85 cursor-pointer" title="Open synced scorer tab">
+        Scorer Tab ↗
+      </button>
+    </div>
+
+    <!-- Right: Logos + TV Mode -->
+    <div class="flex items-center gap-2">
+      <button onclick="openLogoModal()" class="px-3 py-1.5 rounded-lg bg-ncfc-panel hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-bold text-white cursor-pointer">
+        Logos
+      </button>
+      <button onclick="toggleTvMode()" class="px-3 py-1.5 rounded-lg bg-ncfc-orange hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow cursor-pointer" title="Hide controls (Shortcut: H)">
+        TV Mode (H)
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Gear Button (visible in TV Clean Mode to restore controls) -->
+  <button id="floatingToggle" onclick="toggleTvMode()" title="Show Controls (H)" class="fixed top-3 right-3 z-50 w-9 h-9 rounded-full bg-ncfc-deep/80 border border-white/25 text-white flex items-center justify-center shadow-lg cursor-pointer">
+    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+  </button>
+
+  <!-- ===================== MAIN DISPLAY CANVAS ===================== -->
+  <main id="displayRoot" class="flex-1 w-full flex flex-col justify-center overflow-hidden relative">
+
+    <!-- *********** PRACTICE MODE VIEW *********** -->
+    <section id="practiceSection" class="h-full w-full flex flex-col">
+      <!-- Optional Welcome Banner + Countdown Timer -->
+      <div id="practiceBanner" class="px-6 pt-4 pb-2 flex items-center justify-between gap-4 shrink-0">
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-1 rounded-full bg-ncfc-orange/20 border border-ncfc-orange/50 text-ncfc-orange font-extrabold text-xs sm:text-sm uppercase tracking-wider">
+            Welcome to Practice Night!
+          </span>
+          <span id="practiceSlotHeader" class="text-white/85 font-bold text-sm sm:text-xl tracking-wide"></span>
+        </div>
+        <div id="practiceTimerPill" class="flex items-center gap-2 px-4 py-1.5 rounded-full bg-ncfc-deep/80 border border-ncfc-teal/40 shadow">
+          <span class="text-[11px] uppercase tracking-widest text-ncfc-teal font-bold">Practice Timer</span>
+          <span id="practiceTimerDisplay" class="clock-digit text-xl sm:text-2xl font-bold text-white">60:00</span>
+        </div>
+      </div>
+
+      <!-- Practice Courts Container -->
+      <div id="practiceCourtsGrid" class="flex-1 w-full grid grid-cols-2 items-stretch relative overflow-hidden">
+        <!-- Court A Panel -->
+        <div id="courtAPanel" class="flex flex-col items-center justify-center p-6 sm:p-10 text-center relative">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-ncfc-teal/15 border border-ncfc-teal/50 text-ncfc-teal font-black text-xs sm:text-lg tracking-widest uppercase mb-5">
+            <span>&larr; LEFT SIDE / COURT A</span>
+          </div>
+          <div id="courtALogo" class="logo-split flex items-center justify-center mb-5"></div>
+          <h1 id="courtATeam" class="team-name-split font-black tracking-tight text-white uppercase drop-shadow"></h1>
+          <div class="mt-3 flex flex-col items-center gap-1">
+            <span id="courtADivision" class="px-4 py-1 rounded-full bg-white/10 border border-white/15 text-ncfc-teal font-extrabold text-sm sm:text-xl uppercase tracking-wider"></span>
+            <p id="courtACoach" class="text-white/85 font-semibold text-lg sm:text-2xl mt-1"></p>
+          </div>
+        </div>
+
+        <!-- Subtle Center Divider (visible only in Split View) -->
+        <div id="splitDivider" class="absolute top-6 bottom-6 left-1/2 -translate-x-1/2 w-[3px] rounded-full bg-gradient-to-b from-transparent via-white/25 to-transparent pointer-events-none"></div>
+
+        <!-- Court B Panel -->
+        <div id="courtBPanel" class="flex flex-col items-center justify-center p-6 sm:p-10 text-center relative">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-ncfc-orange/15 border border-ncfc-orange/50 text-ncfc-orange font-black text-xs sm:text-lg tracking-widest uppercase mb-5">
+            <span>COURT B / RIGHT SIDE &rarr;</span>
+          </div>
+          <div id="courtBLogo" class="logo-split flex items-center justify-center mb-5"></div>
+          <h1 id="courtBTeam" class="team-name-split font-black tracking-tight text-white uppercase drop-shadow"></h1>
+          <div class="mt-3 flex flex-col items-center gap-1">
+            <span id="courtBDivision" class="px-4 py-1 rounded-full bg-white/10 border border-white/15 text-ncfc-orange font-extrabold text-sm sm:text-xl uppercase tracking-wider"></span>
+            <p id="courtBCoach" class="text-white/85 font-semibold text-lg sm:text-2xl mt-1"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- *********** GAME MODE (SCOREBOARD) VIEW *********** -->
+    <section id="gameSection" class="hidden h-full w-full flex flex-col justify-center px-4 sm:px-8 py-4">
+      <!-- Game Meta Header -->
+      <div class="text-center mb-2 sm:mb-4 shrink-0">
+        <div id="gameMetaBadge" class="inline-flex items-center gap-3 px-5 py-1.5 rounded-full bg-ncfc-deep/85 border border-white/15 shadow">
+          <span id="gameWeekLabel" class="text-ncfc-teal font-black text-xs sm:text-base uppercase tracking-widest"></span>
+          <span class="text-white/30">•</span>
+          <span id="gameDivisionLabel" class="text-ncfc-orange font-black text-xs sm:text-base uppercase tracking-widest"></span>
+          <span class="text-white/30">•</span>
+          <span id="gameDateTimeLabel" class="text-white/90 font-bold text-xs sm:text-base"></span>
+        </div>
+      </div>
+
+      <!-- Main Scoreboard Grid -->
+      <div class="flex-1 w-full grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-4 sm:gap-8 max-w-[1650px] mx-auto">
+
+        <!-- HOME TEAM (Left) -->
+        <div class="flex flex-col items-center justify-center bg-ncfc-panel/45 border border-white/10 rounded-3xl p-4 sm:p-6 h-full max-h-[650px] relative">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="px-3 py-0.5 rounded-full bg-ncfc-teal/20 border border-ncfc-teal/50 text-ncfc-teal text-xs sm:text-sm font-black tracking-widest uppercase">HOME</span>
+            <span id="possHome" class="hidden text-ncfc-orange text-lg font-black" title="Possession">◀</span>
+          </div>
+          <div id="homeLogo" class="logo-game flex items-center justify-center my-1"></div>
+          <h2 id="homeTeamName" class="text-3xl sm:text-5xl font-black uppercase tracking-tight text-white text-center leading-tight"></h2>
+          <p id="homeCoachName" class="text-white/75 text-sm sm:text-lg font-semibold mt-0.5"></p>
+
+          <!-- Score Display -->
+          <div id="homeScoreBlock" class="flex flex-col items-center mt-2 w-full">
+            <div id="homeScore" class="score-digit score-big font-bold text-white">0</div>
+            <div class="control-only flex items-center gap-2 mt-3">
+              <button onclick="addScore('home', -1)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm cursor-pointer">-1</button>
+              <button onclick="addScore('home', 1)" class="px-3.5 py-1.5 rounded-xl bg-ncfc-teal/25 hover:bg-ncfc-teal/40 border border-ncfc-teal/60 text-white font-black text-base cursor-pointer">+1</button>
+              <button onclick="addScore('home', 2)" class="px-3.5 py-1.5 rounded-xl bg-ncfc-teal hover:brightness-110 text-ncfc-deep font-black text-base cursor-pointer">+2</button>
+              <button onclick="addScore('home', 3)" class="px-3.5 py-1.5 rounded-xl bg-ncfc-orange hover:brightness-110 text-white font-black text-base cursor-pointer">+3</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CENTER CONSOLE (Clock, Period, Possession) -->
+        <div class="flex flex-col items-center justify-center gap-4 px-2 sm:px-4 min-w-[220px]">
+          <div id="vsBadge" class="text-2xl sm:text-4xl font-black tracking-widest text-white/40 uppercase">VS</div>
+
+          <!-- Game Clock Box -->
+          <div class="bg-ncfc-deep/90 border-2 border-white/15 rounded-2xl px-6 py-4 text-center shadow-2xl w-full">
+            <div class="text-[11px] uppercase tracking-[0.25em] text-ncfc-teal font-extrabold mb-1">Game Clock</div>
+            <div id="gameClockDisplay" class="clock-digit text-5xl sm:text-7xl font-bold text-white tracking-wider">8:00</div>
+            <div class="control-only flex items-center justify-center gap-2 mt-3">
+              <button id="btnClockToggle" onclick="toggleGameClock()" class="px-4 py-1.5 rounded-lg bg-ncfc-orange hover:brightness-110 text-white text-xs sm:text-sm font-black cursor-pointer">START</button>
+              <button onclick="resetGameClock()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold cursor-pointer">RESET</button>
+              <button onclick="promptClockMinutes()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/85 text-xs font-bold cursor-pointer" title="Set minutes">SET</button>
+            </div>
+          </div>
+
+          <!-- Quarter / Period -->
+          <div class="bg-ncfc-deep/85 border border-white/15 rounded-2xl px-5 py-3 text-center w-full">
+            <div class="text-[10px] uppercase tracking-[0.25em] text-white/60 font-bold mb-1">Period</div>
+            <div id="periodDisplay" class="text-3xl sm:text-4xl font-black text-ncfc-orange tracking-wide">Q1</div>
+            <div class="control-only flex flex-wrap items-center justify-center gap-1 mt-2">
+              <button onclick="setPeriod('Q1')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">Q1</button>
+              <button onclick="setPeriod('Q2')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">Q2</button>
+              <button onclick="setPeriod('HALF')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">HALF</button>
+              <button onclick="setPeriod('Q3')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">Q3</button>
+              <button onclick="setPeriod('Q4')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">Q4</button>
+              <button onclick="setPeriod('OT')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">OT</button>
+            </div>
+          </div>
+
+          <!-- Possession Toggle -->
+          <div class="flex flex-col items-center gap-1 w-full">
+            <div class="flex items-center justify-center gap-2 bg-ncfc-deep/80 border border-white/15 rounded-full px-4 py-1.5">
+              <span id="arrowHomeText" class="text-sm font-black text-white/25">&larr;</span>
+              <span class="text-[10px] uppercase tracking-widest text-white/70 font-bold">POSS</span>
+              <span id="arrowAwayText" class="text-sm font-black text-white/25">&rarr;</span>
+            </div>
+            <div class="control-only flex items-center gap-1.5 mt-1">
+              <button onclick="setPossession('home')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold cursor-pointer">Home</button>
+              <button onclick="setPossession('none')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold cursor-pointer">Clear</button>
+              <button onclick="setPossession('away')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold cursor-pointer">Away</button>
+            </div>
+          </div>
+
+          <button onclick="resetScores()" class="control-only text-xs font-bold text-white/50 hover:text-white underline cursor-pointer">Reset Scores</button>
+        </div>
+
+        <!-- AWAY TEAM (Right) -->
+        <div class="flex flex-col items-center justify-center bg-ncfc-panel/45 border border-white/10 rounded-3xl p-4 sm:p-6 h-full max-h-[650px] relative">
+          <div class="flex items-center gap-2 mb-2">
+            <span id="possAway" class="hidden text-ncfc-orange text-lg font-black" title="Possession">▶</span>
+            <span class="px-3 py-0.5 rounded-full bg-ncfc-orange/20 border border-ncfc-orange/50 text-ncfc-orange text-xs sm:text-sm font-black tracking-widest uppercase">AWAY</span>
+          </div>
+          <div id="awayLogo" class="logo-game flex items-center justify-center my-1"></div>
+          <h2 id="awayTeamName" class="text-3xl sm:text-5xl font-black uppercase tracking-tight text-white text-center leading-tight"></h2>
+          <p id="awayCoachName" class="text-white/75 text-sm sm:text-lg font-semibold mt-0.5"></p>
+
+          <!-- Score Display -->
+          <div id="awayScoreBlock" class="flex flex-col items-center mt-2 w-full">
+            <div id="awayScore" class="score-digit score-big font-bold text-white">0</div>
+            <div class="control-only flex items-center gap-2 mt-3">
+              <button onclick="addScore('away', -1)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm cursor-pointer">-1</button>
+              <button onclick="addScore('away', 1)" class="px-3.5 py-1.5 rounded-xl bg-ncfc-orange/25 hover:bg-ncfc-orange/40 border border-ncfc-orange/60 text-white font-black text-base cursor-pointer">+1</button>
+              <button onclick="addScore('away', 2)" class="px-3.5 py-1.5 rounded-xl bg-ncfc-orange hover:brightness-110 text-white font-black text-base cursor-pointer">+2</button>
+              <button onclick="addScore('away', 3)" class="px-3.5 py-1.5 rounded-xl bg-ncfc-teal hover:brightness-110 text-ncfc-deep font-black text-base cursor-pointer">+3</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== CLEAN FOOTER ===================== -->
+  <footer class="px-6 py-2 bg-ncfc-deep/85 border-t border-white/10 flex items-center justify-between text-xs sm:text-sm font-semibold text-white/70 shrink-0">
+    <div class="flex items-center gap-2">
+      <svg class="w-4 h-4 text-ncfc-teal" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/>
+      </svg>
+      <span class="font-bold text-white/90">NCFC Upward Basketball</span>
+      <span class="hidden sm:inline text-white/40">|</span>
+      <span class="hidden sm:inline">2026–27 Season</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <span class="control-only text-[11px] text-white/45 hidden lg:inline">Keys: H = TV Mode • Space = Clock • Q/A = Home ±1 • W/S = Away ±1</span>
+      <span class="font-extrabold text-ncfc-teal tracking-wide">@ncfcsports</span>
+    </div>
+  </footer>
+
+  <!-- ===================== LOGOS UPLOAD MODAL ===================== -->
+  <div id="logoModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-ncfc-navy border border-white/15 rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-ncfc-deep border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-black text-white">Team Logos (20 Teams)</h3>
+          <p class="text-xs text-white/65 mt-0.5">Upload your PNG/SVG logos here (saved locally in this browser), or place files in <code class="text-ncfc-teal">logos/{team-slug}.png</code> when hosting on Netlify.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="resetAllLogos()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer">Reset All</button>
+          <button onclick="closeLogoModal()" class="px-3 py-1.5 rounded-lg bg-ncfc-orange hover:brightness-110 text-xs font-black text-white cursor-pointer">Done</button>
+        </div>
+      </div>
+      <div id="logoGrid" class="p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 overflow-y-auto modal-scroll"></div>
+    </div>
+  </div>
+
+  <!-- ===================== CLOCK SET MODAL (No prompt/alert) ===================== -->
+  <div id="clockModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-ncfc-navy border border-white/15 rounded-2xl w-full max-w-xs p-5 shadow-2xl">
+      <h3 class="text-base font-black text-white mb-3">Set Game Clock</h3>
+      <div class="flex items-center gap-2 mb-4">
+        <label class="text-xs text-white/70 font-bold w-16">Minutes</label>
+        <input id="inputClockMin" type="number" min="0" max="60" value="8" class="flex-1 bg-ncfc-panel border border-white/15 rounded-lg px-3 py-1.5 text-white font-bold focus:outline-none focus:ring-2 focus:ring-ncfc-teal" />
+      </div>
+      <div class="flex items-center gap-2 mb-4">
+        <label class="text-xs text-white/70 font-bold w-16">Seconds</label>
+        <input id="inputClockSec" type="number" min="0" max="59" value="0" class="flex-1 bg-ncfc-panel border border-white/15 rounded-lg px-3 py-1.5 text-white font-bold focus:outline-none focus:ring-2 focus:ring-ncfc-teal" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeClockModal()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">Cancel</button>
+        <button onclick="applyClockModal()" class="px-4 py-1.5 rounded-lg bg-ncfc-teal text-ncfc-deep text-xs font-black cursor-pointer">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       DATA: 20 TEAMS, PRACTICE SCHEDULE (10 SLOTS), 60-GAME SCHEDULE (W1–W6)
+       ===================================================================== */
+    const TEAMS = {
+      'Kangaroos':     { division: 'K5',       coach: 'Jacob McCoy',     primary: '#66cdd4', secondary: '#17222f', initials: 'KNG' },
+      'Falcons':       { division: 'K5',       coach: 'Tyler Thompson',  primary: '#e8601c', secondary: '#1f2e40', initials: 'FLC' },
+      'Bulls':         { division: '1st–2nd',  coach: 'Marcie Kowalski', primary: '#c8102e', secondary: '#17222f', initials: 'BUL' },
+      'Bucks':         { division: '1st–2nd',  coach: 'Travis Martin',   primary: '#00471b', secondary: '#eee1c6', initials: 'BCK' },
+      'Warriors':      { division: '1st–2nd',  coach: 'Shaggy Williams', primary: '#1d428a', secondary: '#ffc72c', initials: 'WAR' },
+      'Pelicans':      { division: '1st–2nd',  coach: 'Adam Kelly',      primary: '#0c2340', secondary: '#c8102e', initials: 'PEL' },
+      'Spurs':         { division: '1st–2nd',  coach: 'James Cheek',     primary: '#4b5563', secondary: '#e5e7eb', initials: 'SPR' },
+      'Knicks':        { division: '1st–2nd',  coach: 'Marshall Evans',  primary: '#006bb6', secondary: '#f58426', initials: 'KNK' },
+      'Thunder':       { division: '3rd–4th',  coach: 'Stephen Husch',   primary: '#007ac1', secondary: '#ef3b24', initials: 'THN' },
+      'Celtics':       { division: '3rd–4th',  coach: 'Philip ODonnel',  primary: '#007a33', secondary: '#ba9653', initials: 'CEL' },
+      'Hawks':         { division: '3rd–4th',  coach: 'Nick Holloway',   primary: '#c8102e', secondary: '#fdb927', initials: 'HWK' },
+      'Clippers':      { division: '3rd–4th',  coach: 'Josh Fargis',     primary: '#1d428a', secondary: '#c8102e', initials: 'CLP' },
+      'Trail Blazers': { division: '3rd–4th',  coach: 'Richard Laster',  primary: '#e03a3e', secondary: '#1f2937', initials: 'TRL' },
+      'Cavaliers':     { division: '3rd–4th',  coach: 'Mark Swing',      primary: '#860038', secondary: '#fdbb30', initials: 'CAV' },
+      'Pacers':        { division: '5th–6th',  coach: 'Brian Dehart',    primary: '#002d62', secondary: '#fdbb30', initials: 'PAC' },
+      'Hornets':       { division: '5th–6th',  coach: 'Carson Bolton',   primary: '#00788c', secondary: '#1d1160', initials: 'HRN' },
+      'Heat':          { division: '5th–6th',  coach: 'Autumn Joyce',    primary: '#98002e', secondary: '#f9a01b', initials: 'HT'  },
+      'Nuggets':       { division: '5th–6th',  coach: 'James Buchanan',  primary: '#0e2240', secondary: '#fec524', initials: 'NUG' },
+      'Kings':         { division: '5th–6th',  coach: 'Callum Brown',    primary: '#5a2d81', secondary: '#9ca3af', initials: 'KNG' },
+      'Grizzlies':     { division: '5th–6th',  coach: 'Megan Beirne',    primary: '#5d76a9', secondary: '#12173f', initials: 'GRZ' }
+    };
+
+    const PRACTICE_SLOTS = [
+      { id: 'sun-430', label: 'Sun 4:30 PM', courtA: 'Pacers',        courtB: 'Hornets'   },
+      { id: 'mon-530', label: 'Mon 5:30 PM', courtA: 'Bulls',         courtB: 'Thunder'   },
+      { id: 'mon-630', label: 'Mon 6:30 PM', courtA: 'Bucks',         courtB: 'Heat'      },
+      { id: 'mon-730', label: 'Mon 7:30 PM', courtA: 'Nuggets',       courtB: 'Celtics'   },
+      { id: 'tue-530', label: 'Tue 5:30 PM', courtA: 'Kangaroos',     courtB: 'Warriors'  },
+      { id: 'tue-630', label: 'Tue 6:30 PM', courtA: 'Kings',         courtB: 'Hawks'     },
+      { id: 'tue-730', label: 'Tue 7:30 PM', courtA: 'Clippers',      courtB: 'Pelicans'  },
+      { id: 'thu-530', label: 'Thu 5:30 PM', courtA: 'Trail Blazers', courtB: 'Grizzlies' },
+      { id: 'thu-630', label: 'Thu 6:30 PM', courtA: 'Falcons',       courtB: 'Spurs'     },
+      { id: 'thu-730', label: 'Thu 7:30 PM', courtA: 'Cavaliers',     courtB: 'Knicks'    }
+    ];
+
+    const GAMES = [
+      // Week 1
+      { week: 1, date: 'Fri 1/15', time: '5:00 PM',  div: '1st–2nd', home: 'Warriors',      away: 'Bulls' },
+      { week: 1, date: 'Fri 1/15', time: '6:00 PM',  div: '3rd–4th', home: 'Cavaliers',     away: 'Thunder' },
+      { week: 1, date: 'Fri 1/15', time: '7:00 PM',  div: '5th–6th', home: 'Grizzlies',     away: 'Hornets' },
+      { week: 1, date: 'Fri 1/15', time: '8:00 PM',  div: '5th–6th', home: 'Pacers',        away: 'Nuggets' },
+      { week: 1, date: 'Sat 1/16', time: '8:30 AM',  div: 'K5',      home: 'Kangaroos',     away: 'Falcons' },
+      { week: 1, date: 'Sat 1/16', time: '9:30 AM',  div: '1st–2nd', home: 'Pelicans',      away: 'Spurs' },
+      { week: 1, date: 'Sat 1/16', time: '10:30 AM', div: '1st–2nd', home: 'Bucks',         away: 'Knicks' },
+      { week: 1, date: 'Sat 1/16', time: '11:30 AM', div: '3rd–4th', home: 'Celtics',       away: 'Trail Blazers' },
+      { week: 1, date: 'Sat 1/16', time: '12:30 PM', div: '3rd–4th', home: 'Clippers',      away: 'Hawks' },
+      { week: 1, date: 'Sat 1/16', time: '1:30 PM',  div: '5th–6th', home: 'Heat',          away: 'Kings' },
+      // Week 2
+      { week: 2, date: 'Fri 1/22', time: '5:00 PM',  div: '1st–2nd', home: 'Warriors',      away: 'Spurs' },
+      { week: 2, date: 'Fri 1/22', time: '6:00 PM',  div: '1st–2nd', home: 'Pelicans',      away: 'Bucks' },
+      { week: 2, date: 'Fri 1/22', time: '7:00 PM',  div: '3rd–4th', home: 'Celtics',       away: 'Clippers' },
+      { week: 2, date: 'Fri 1/22', time: '8:00 PM',  div: '5th–6th', home: 'Pacers',        away: 'Hornets' },
+      { week: 2, date: 'Sat 1/23', time: '8:30 AM',  div: 'K5',      home: 'Falcons',       away: 'Kangaroos' },
+      { week: 2, date: 'Sat 1/23', time: '9:30 AM',  div: '1st–2nd', home: 'Bulls',         away: 'Knicks' },
+      { week: 2, date: 'Sat 1/23', time: '10:30 AM', div: '3rd–4th', home: 'Thunder',       away: 'Hawks' },
+      { week: 2, date: 'Sat 1/23', time: '11:30 AM', div: '3rd–4th', home: 'Cavaliers',     away: 'Trail Blazers' },
+      { week: 2, date: 'Sat 1/23', time: '12:30 PM', div: '5th–6th', home: 'Nuggets',       away: 'Kings' },
+      { week: 2, date: 'Sat 1/23', time: '1:30 PM',  div: '5th–6th', home: 'Grizzlies',     away: 'Heat' },
+      // Week 3
+      { week: 3, date: 'Fri 1/29', time: '5:00 PM',  div: '1st–2nd', home: 'Warriors',      away: 'Knicks' },
+      { week: 3, date: 'Fri 1/29', time: '6:00 PM',  div: '3rd–4th', home: 'Cavaliers',     away: 'Hawks' },
+      { week: 3, date: 'Fri 1/29', time: '7:00 PM',  div: '5th–6th', home: 'Nuggets',       away: 'Grizzlies' },
+      { week: 3, date: 'Fri 1/29', time: '8:00 PM',  div: '5th–6th', home: 'Hornets',       away: 'Heat' },
+      { week: 3, date: 'Sat 1/30', time: '8:30 AM',  div: 'K5',      home: 'Kangaroos',     away: 'Falcons' },
+      { week: 3, date: 'Sat 1/30', time: '9:30 AM',  div: '1st–2nd', home: 'Spurs',         away: 'Bucks' },
+      { week: 3, date: 'Sat 1/30', time: '10:30 AM', div: '1st–2nd', home: 'Bulls',         away: 'Pelicans' },
+      { week: 3, date: 'Sat 1/30', time: '11:30 AM', div: '3rd–4th', home: 'Trail Blazers', away: 'Clippers' },
+      { week: 3, date: 'Sat 1/30', time: '12:30 PM', div: '3rd–4th', home: 'Thunder',       away: 'Celtics' },
+      { week: 3, date: 'Sat 1/30', time: '1:30 PM',  div: '5th–6th', home: 'Pacers',        away: 'Kings' },
+      // Week 4
+      { week: 4, date: 'Fri 2/5',  time: '5:00 PM',  div: '1st–2nd', home: 'Bucks',         away: 'Warriors' },
+      { week: 4, date: 'Fri 2/5',  time: '6:00 PM',  div: '3rd–4th', home: 'Hawks',         away: 'Celtics' },
+      { week: 4, date: 'Fri 2/5',  time: '7:00 PM',  div: '3rd–4th', home: 'Trail Blazers', away: 'Thunder' },
+      { week: 4, date: 'Fri 2/5',  time: '8:00 PM',  div: '5th–6th', home: 'Hornets',       away: 'Nuggets' },
+      { week: 4, date: 'Sat 2/6',  time: '8:30 AM',  div: 'K5',      home: 'Falcons',       away: 'Kangaroos' },
+      { week: 4, date: 'Sat 2/6',  time: '9:30 AM',  div: '1st–2nd', home: 'Knicks',        away: 'Pelicans' },
+      { week: 4, date: 'Sat 2/6',  time: '10:30 AM', div: '1st–2nd', home: 'Spurs',         away: 'Bulls' },
+      { week: 4, date: 'Sat 2/6',  time: '11:30 AM', div: '3rd–4th', home: 'Clippers',      away: 'Cavaliers' },
+      { week: 4, date: 'Sat 2/6',  time: '12:30 PM', div: '5th–6th', home: 'Kings',         away: 'Grizzlies' },
+      { week: 4, date: 'Sat 2/6',  time: '1:30 PM',  div: '5th–6th', home: 'Heat',          away: 'Pacers' },
+      // Week 5
+      { week: 5, date: 'Fri 2/12', time: '5:00 PM',  div: '5th–6th', home: 'Grizzlies',     away: 'Pacers' },
+      { week: 5, date: 'Fri 2/12', time: '6:00 PM',  div: '1st–2nd', home: 'Pelicans',      away: 'Warriors' },
+      { week: 5, date: 'Fri 2/12', time: '7:00 PM',  div: '3rd–4th', home: 'Hawks',         away: 'Trail Blazers' },
+      { week: 5, date: 'Fri 2/12', time: '8:00 PM',  div: '5th–6th', home: 'Kings',         away: 'Hornets' },
+      { week: 5, date: 'Sat 2/13', time: '8:30 AM',  div: 'K5',      home: 'Kangaroos',     away: 'Falcons' },
+      { week: 5, date: 'Sat 2/13', time: '9:30 AM',  div: '1st–2nd', home: 'Knicks',        away: 'Spurs' },
+      { week: 5, date: 'Sat 2/13', time: '10:30 AM', div: '1st–2nd', home: 'Bucks',         away: 'Bulls' },
+      { week: 5, date: 'Sat 2/13', time: '11:30 AM', div: '3rd–4th', home: 'Celtics',       away: 'Cavaliers' },
+      { week: 5, date: 'Sat 2/13', time: '12:30 PM', div: '3rd–4th', home: 'Clippers',      away: 'Thunder' },
+      { week: 5, date: 'Sat 2/13', time: '1:30 PM',  div: '5th–6th', home: 'Heat',          away: 'Nuggets' },
+      // Week 6
+      { week: 6, date: 'Fri 2/19', time: '5:00 PM',  div: '1st–2nd', home: 'Knicks',        away: 'Bucks' },
+      { week: 6, date: 'Fri 2/19', time: '6:00 PM',  div: '1st–2nd', home: 'Spurs',         away: 'Pelicans' },
+      { week: 6, date: 'Fri 2/19', time: '7:00 PM',  div: '5th–6th', home: 'Hornets',       away: 'Grizzlies' },
+      { week: 6, date: 'Fri 2/19', time: '8:00 PM',  div: '3rd–4th', home: 'Thunder',       away: 'Cavaliers' },
+      { week: 6, date: 'Sat 2/20', time: '8:30 AM',  div: 'K5',      home: 'Falcons',       away: 'Kangaroos' },
+      { week: 6, date: 'Sat 2/20', time: '9:30 AM',  div: '1st–2nd', home: 'Bulls',         away: 'Warriors' },
+      { week: 6, date: 'Sat 2/20', time: '10:30 AM', div: '3rd–4th', home: 'Hawks',         away: 'Clippers' },
+      { week: 6, date: 'Sat 2/20', time: '11:30 AM', div: '3rd–4th', home: 'Trail Blazers', away: 'Celtics' },
+      { week: 6, date: 'Sat 2/20', time: '12:30 PM', div: '5th–6th', home: 'Nuggets',       away: 'Pacers' },
+      { week: 6, date: 'Sat 2/20', time: '1:30 PM',  div: '5th–6th', home: 'Kings',         away: 'Heat' }
+    ];
+
+    /* =====================================================================
+       STATE & CROSS-TAB SYNC (BroadcastChannel + localStorage)
+       ===================================================================== */
+    const STORAGE_KEY_STATE = 'ncfc_upward_state_v1';
+    const STORAGE_KEY_LOGOS = 'ncfc_upward_logos_v1';
+    const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('ncfc_upward_channel') : null;
+
+    let state = {
+      mode: 'practice',         // 'practice' | 'game'
+      practiceSlotIdx: 0,
+      practiceView: 'split',    // 'split' | 'courtA' | 'courtB'
+      showWelcome: true,
+      practiceTimerSec: 3600,
+      practiceTimerRunning: false,
+      gameIndex: 0,
+      showScores: true,
+      homeScore: 0,
+      awayScore: 0,
+      period: 'Q1',
+      possession: 'none',       // 'home' | 'away' | 'none'
+      gameClockSec: 480,        // 8:00 default
+      gameClockDefaultSec: 480,
+      gameClockRunning: false
+    };
+
+    let customLogos = {};
+    let practiceTimerHandle = null;
+    let gameClockHandle = null;
+
+    function slugify(name) {
+      return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    }
+
+    function loadSaved() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_STATE);
+        if (raw) state = { ...state, ...JSON.parse(raw), practiceTimerRunning: false, gameClockRunning: false };
+      } catch (e) {}
+      try {
+        const rawLogos = localStorage.getItem(STORAGE_KEY_LOGOS);
+        if (rawLogos) customLogos = JSON.parse(rawLogos);
+      } catch (e) {}
+
+      // Respect URL query params for dedicated TV setups (?mode=practice&view=courtA)
+      const params = new URLSearchParams(window.location.search);
+      const pMode = params.get('mode');
+      const pView = params.get('view');
+      if (pMode === 'practice' || pMode === 'game') state.mode = pMode;
+      if (pView === 'split' || pView === 'courtA' || pView === 'courtB') state.practiceView = pView;
+      if (pMode === 'controller') {
+        state.mode = 'game';
+        document.body.classList.remove('tv-clean');
+      }
+    }
+
+    function saveAndBroadcast() {
+      try {
+        localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
+      } catch (e) {}
+      if (channel) {
+        channel.postMessage({ type: 'STATE', payload: state });
+      }
+    }
+
+    if (channel) {
+      channel.onmessage = (evt) => {
+        if (evt.data && evt.data.type === 'STATE') {
+          state = { ...state, ...evt.data.payload };
+          syncTimersFromState();
+          renderAll();
+        } else if (evt.data && evt.data.type === 'LOGOS') {
+          customLogos = evt.data.payload || {};
+          renderAll();
+        }
+      };
+    }
+
+    window.addEventListener('storage', (evt) => {
+      if (evt.key === STORAGE_KEY_STATE && evt.newValue) {
+        state = { ...state, ...JSON.parse(evt.newValue) };
+        renderAll();
+      } else if (evt.key === STORAGE_KEY_LOGOS && evt.newValue) {
+        customLogos = JSON.parse(evt.newValue);
+        renderAll();
+      }
+    });
+
+    /* =====================================================================
+       LOGO GENERATOR (Kid-Friendly SVG Shield Badge + Upward White Star)
+       ===================================================================== */
+    function buildBadgeSVG(teamName) {
+      const info = TEAMS[teamName] || { primary: '#66cdd4', secondary: '#17222f', initials: 'NC' };
+      const c1 = info.primary;
+      const c2 = info.secondary;
+      return `
+        <svg viewBox="0 0 220 220" class="w-full h-full drop-shadow-2xl" role="img" aria-label="${teamName} Logo">
+          <defs>
+            <linearGradient id="g-${slugify(teamName)}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${c1}" />
+              <stop offset="100%" stop-color="${c2}" />
+            </linearGradient>
+          </defs>
+          <!-- Outer White Rim Shield -->
+          <path d="M110 12 L192 42 C192 124 166 176 110 208 C54 176 28 124 28 42 Z"
+                fill="url(#g-${slugify(teamName)})" stroke="#ffffff" stroke-width="8" stroke-linejoin="round" />
+          <!-- Inner Accent Ring -->
+          <path d="M110 27 L176 52 C176 120 155 163 110 190 C65 163 44 120 44 52 Z"
+                fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="3" />
+          <!-- Subtle Basketball Seam Lines -->
+          <circle cx="110" cy="112" r="46" fill="rgba(0,0,0,0.16)" stroke="rgba(255,255,255,0.22)" stroke-width="2.5" />
+          <path d="M64 112 H156 M110 66 V158" stroke="rgba(255,255,255,0.18)" stroke-width="2" />
+          <!-- Upward White Star at Top -->
+          <path d="M110 35 L114.6 47.2 L127.5 47.8 L117.3 55.9 L120.8 68.5 L110 61.3 L99.2 68.5 L102.7 55.9 L92.5 47.8 L105.4 47.2 Z"
+                fill="#ffffff" />
+          <!-- Team Initials -->
+          <text x="110" y="128" text-anchor="middle" fill="#ffffff"
+                font-family="Oswald, Inter, sans-serif" font-weight="700" font-size="44" letter-spacing="2">
+            ${info.initials}
+          </text>
+          <!-- Mini Ribbon -->
+          <rect x="52" y="144" width="116" height="22" rx="11" fill="rgba(0,0,0,0.45)" stroke="rgba(255,255,255,0.4)" stroke-width="1.5" />
+          <text x="110" y="159" text-anchor="middle" fill="#ffffff"
+                font-family="Inter, sans-serif" font-weight="800" font-size="10.5" letter-spacing="1.2">
+            ${teamName.toUpperCase()}
+          </text>
+        </svg>
+      `;
+    }
+
+    function renderLogoInto(containerEl, teamName) {
+      if (customLogos[teamName]) {
+        containerEl.innerHTML = `<img src="${customLogos[teamName]}" alt="${teamName} Logo" class="w-full h-full object-contain drop-shadow-2xl rounded-2xl" />`;
+      } else {
+        containerEl.innerHTML = buildBadgeSVG(teamName);
+      }
+    }
+
+    /* =====================================================================
+       RENDERING
+       ===================================================================== */
+    function formatMMSS(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${r.toString().padStart(2, '0')}`;
+    }
+
+    function renderPractice() {
+      const slot = PRACTICE_SLOTS[state.practiceSlotIdx] || PRACTICE_SLOTS[0];
+      const teamA = TEAMS[slot.courtA];
+      const teamB = TEAMS[slot.courtB];
+
+      document.getElementById('practiceSlotSelect').value = String(state.practiceSlotIdx);
+      document.getElementById('practiceSlotHeader').textContent = slot.label;
+      document.getElementById('practiceTimerDisplay').textContent = formatMMSS(state.practiceTimerSec);
+      document.getElementById('btnPracticeTimerToggle').textContent = state.practiceTimerRunning ? 'Pause Timer' : 'Start Timer';
+      document.getElementById('practiceBanner').classList.toggle('hidden', !state.showWelcome);
+      document.getElementById('btnWelcomeToggle').textContent = `Banner: ${state.showWelcome ? 'ON' : 'OFF'}`;
+
+      // Court A
+      renderLogoInto(document.getElementById('courtALogo'), slot.courtA);
+      document.getElementById('courtATeam').textContent = slot.courtA;
+      document.getElementById('courtADivision').textContent = `${teamA.division} Division`;
+      document.getElementById('courtACoach').textContent = `Coach ${teamA.coach}`;
+
+      // Court B
+      renderLogoInto(document.getElementById('courtBLogo'), slot.courtB);
+      document.getElementById('courtBTeam').textContent = slot.courtB;
+      document.getElementById('courtBDivision').textContent = `${teamB.division} Division`;
+      document.getElementById('courtBCoach').textContent = `Coach ${teamB.coach}`;
+
+      // Layout Switching (Split 50/50 vs Solo Court A vs Solo Court B)
+      const grid = document.getElementById('practiceCourtsGrid');
+      const panelA = document.getElementById('courtAPanel');
+      const panelB = document.getElementById('courtBPanel');
+      const divider = document.getElementById('splitDivider');
+      const logoA = document.getElementById('courtALogo');
+      const logoB = document.getElementById('courtBLogo');
+      const nameA = document.getElementById('courtATeam');
+      const nameB = document.getElementById('courtBTeam');
+
+      ['btnViewSplit', 'btnViewA', 'btnViewB'].forEach(id => {
+        const el = document.getElementById(id);
+        el.className = 'px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer text-white/70 hover:text-white';
+      });
+
+      if (state.practiceView === 'courtA') {
+        grid.className = 'flex-1 w-full grid grid-cols-1 items-stretch relative overflow-hidden';
+        panelA.classList.remove('hidden');
+        panelB.classList.add('hidden');
+        divider.classList.add('hidden');
+        logoA.className = 'logo-solo flex items-center justify-center mb-6';
+        nameA.className = 'team-name-solo font-black tracking-tight text-white uppercase drop-shadow';
+        document.getElementById('btnViewA').className = 'px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer bg-ncfc-teal text-ncfc-deep';
+      } else if (state.practiceView === 'courtB') {
+        grid.className = 'flex-1 w-full grid grid-cols-1 items-stretch relative overflow-hidden';
+        panelA.classList.add('hidden');
+        panelB.classList.remove('hidden');
+        divider.classList.add('hidden');
+        logoB.className = 'logo-solo flex items-center justify-center mb-6';
+        nameB.className = 'team-name-solo font-black tracking-tight text-white uppercase drop-shadow';
+        document.getElementById('btnViewB').className = 'px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer bg-ncfc-orange text-white';
+      } else {
+        grid.className = 'flex-1 w-full grid grid-cols-2 items-stretch relative overflow-hidden';
+        panelA.classList.remove('hidden');
+        panelB.classList.remove('hidden');
+        divider.classList.remove('hidden');
+        logoA.className = 'logo-split flex items-center justify-center mb-5';
+        logoB.className = 'logo-split flex items-center justify-center mb-5';
+        nameA.className = 'team-name-split font-black tracking-tight text-white uppercase drop-shadow';
+        nameB.className = 'team-name-split font-black tracking-tight text-white uppercase drop-shadow';
+        document.getElementById('btnViewSplit').className = 'px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer bg-white text-ncfc-deep';
+      }
+    }
+
+    function renderGame() {
+      const game = GAMES[state.gameIndex] || GAMES[0];
+      const homeInfo = TEAMS[game.home];
+      const awayInfo = TEAMS[game.away];
+
+      document.getElementById('gameWeekSelect').value = String(game.week);
+      populateGameSelect(game.week);
+      document.getElementById('gameSelect').value = String(state.gameIndex);
+
+      document.getElementById('gameWeekLabel').textContent = `Week ${game.week}`;
+      document.getElementById('gameDivisionLabel').textContent = `${game.div}`;
+      document.getElementById('gameDateTimeLabel').textContent = `${game.date} • ${game.time}`;
+
+      renderLogoInto(document.getElementById('homeLogo'), game.home);
+      document.getElementById('homeTeamName').textContent = game.home;
+      document.getElementById('homeCoachName').textContent = `Coach ${homeInfo.coach}`;
+      document.getElementById('homeScore').textContent = state.homeScore;
+
+      renderLogoInto(document.getElementById('awayLogo'), game.away);
+      document.getElementById('awayTeamName').textContent = game.away;
+      document.getElementById('awayCoachName').textContent = `Coach ${awayInfo.coach}`;
+      document.getElementById('awayScore').textContent = state.awayScore;
+
+      document.getElementById('homeScoreBlock').classList.toggle('hidden', !state.showScores);
+      document.getElementById('awayScoreBlock').classList.toggle('hidden', !state.showScores);
+      document.getElementById('btnToggleScores').textContent = `Scores: ${state.showScores ? 'ON' : 'OFF'}`;
+
+      document.getElementById('gameClockDisplay').textContent = formatMMSS(state.gameClockSec);
+      document.getElementById('btnClockToggle').textContent = state.gameClockRunning ? 'PAUSE' : 'START';
+      document.getElementById('periodDisplay').textContent = state.period;
+
+      // Possession Arrow
+      const isHome = state.possession === 'home';
+      const isAway = state.possession === 'away';
+      document.getElementById('arrowHomeText').className = `text-base font-black ${isHome ? 'text-ncfc-orange' : 'text-white/20'}`;
+      document.getElementById('arrowAwayText').className = `text-base font-black ${isAway ? 'text-ncfc-orange' : 'text-white/20'}`;
+      document.getElementById('possHome').classList.toggle('hidden', !isHome);
+      document.getElementById('possAway').classList.toggle('hidden', !isAway);
+
+      // Buzzer visual
+      const root = document.getElementById('displayRoot');
+      root.classList.toggle('buzzer-active', state.mode === 'game' && state.gameClockSec === 0 && !state.gameClockRunning);
+    }
+
+    function renderAll() {
+      const isPractice = state.mode === 'practice';
+      document.getElementById('practiceSection').classList.toggle('hidden', !isPractice);
+      document.getElementById('practiceControls').classList.toggle('hidden', !isPractice);
+      document.getElementById('gameSection').classList.toggle('hidden', isPractice);
+      document.getElementById('gameControls').classList.toggle('hidden', isPractice);
+
+      document.getElementById('btnModePractice').className = isPractice
+        ? 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black bg-ncfc-teal text-ncfc-deep shadow cursor-pointer'
+        : 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-white/75 hover:text-white cursor-pointer';
+      document.getElementById('btnModeGame').className = !isPractice
+        ? 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black bg-ncfc-orange text-white shadow cursor-pointer'
+        : 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-white/75 hover:text-white cursor-pointer';
+
+      if (isPractice) {
+        renderPractice();
+      } else {
+        renderGame();
+      }
+    }
+
+    /* =====================================================================
+       DROPDOWN POPULATION
+       ===================================================================== */
+    function populatePracticeSelect() {
+      const sel = document.getElementById('practiceSlotSelect');
+      sel.innerHTML = PRACTICE_SLOTS.map((s, i) =>
+        `<option value="${i}">${s.label} — ${s.courtA} | ${s.courtB}</option>`
+      ).join('');
+    }
+
+    function populateGameSelect(weekNum) {
+      const sel = document.getElementById('gameSelect');
+      const wk = Number(weekNum);
+      sel.innerHTML = GAMES.map((g, idx) => ({ g, idx }))
+        .filter(item => item.g.week === wk)
+        .map(({ g, idx }) => `<option value="${idx}">${g.date} ${g.time} • ${g.div}: ${g.home} vs ${g.away}</option>`)
+        .join('');
+    }
+
+    /* =====================================================================
+       ACTIONS
+       ===================================================================== */
+    function setMode(mode) {
+      state.mode = mode;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function selectPracticeSlot(idx) {
+      state.practiceSlotIdx = Number(idx);
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function shiftPracticeSlot(delta) {
+      const len = PRACTICE_SLOTS.length;
+      state.practiceSlotIdx = (state.practiceSlotIdx + delta + len) % len;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function setPracticeView(view) {
+      state.practiceView = view;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function toggleWelcomeBanner() {
+      state.showWelcome = !state.showWelcome;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function togglePracticeTimer() {
+      state.practiceTimerRunning = !state.practiceTimerRunning;
+      syncTimersFromState();
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function resetPracticeTimer() {
+      state.practiceTimerRunning = false;
+      state.practiceTimerSec = 3600;
+      syncTimersFromState();
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function filterGamesByWeek(wk) {
+      const firstIdx = GAMES.findIndex(g => g.week === Number(wk));
+      if (firstIdx >= 0) {
+        state.gameIndex = firstIdx;
+        state.homeScore = 0;
+        state.awayScore = 0;
+        saveAndBroadcast();
+        renderAll();
+      }
+    }
+
+    function selectGameByIndex(idx) {
+      state.gameIndex = Number(idx);
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function shiftGame(delta) {
+      const len = GAMES.length;
+      state.gameIndex = (state.gameIndex + delta + len) % len;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function toggleShowScores() {
+      state.showScores = !state.showScores;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function addScore(side, pts) {
+      if (side === 'home') state.homeScore = Math.max(0, state.homeScore + pts);
+      if (side === 'away') state.awayScore = Math.max(0, state.awayScore + pts);
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function resetScores() {
+      state.homeScore = 0;
+      state.awayScore = 0;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function setPeriod(p) {
+      state.period = p;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function setPossession(side) {
+      state.possession = side;
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function toggleGameClock() {
+      if (state.gameClockSec === 0) {
+        state.gameClockSec = state.gameClockDefaultSec;
+      }
+      state.gameClockRunning = !state.gameClockRunning;
+      syncTimersFromState();
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function resetGameClock() {
+      state.gameClockRunning = false;
+      state.gameClockSec = state.gameClockDefaultSec;
+      syncTimersFromState();
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function promptClockMinutes() {
+      document.getElementById('inputClockMin').value = Math.floor(state.gameClockSec / 60);
+      document.getElementById('inputClockSec').value = state.gameClockSec % 60;
+      document.getElementById('clockModal').classList.remove('hidden');
+    }
+
+    function closeClockModal() {
+      document.getElementById('clockModal').classList.add('hidden');
+    }
+
+    function applyClockModal() {
+      const m = Math.max(0, Math.min(60, Number(document.getElementById('inputClockMin').value) || 0));
+      const s = Math.max(0, Math.min(59, Number(document.getElementById('inputClockSec').value) || 0));
+      state.gameClockRunning = false;
+      state.gameClockSec = m * 60 + s;
+      state.gameClockDefaultSec = state.gameClockSec || 480;
+      syncTimersFromState();
+      closeClockModal();
+      saveAndBroadcast();
+      renderAll();
+    }
+
+    function syncTimersFromState() {
+      if (state.practiceTimerRunning && !practiceTimerHandle) {
+        practiceTimerHandle = setInterval(() => {
+          if (state.practiceTimerSec > 0) {
+            state.practiceTimerSec--;
+            saveAndBroadcast();
+            renderPractice();
+          } else {
+            state.practiceTimerRunning = false;
+            clearInterval(practiceTimerHandle);
+            practiceTimerHandle = null;
+            renderPractice();
+          }
+        }, 1000);
+      } else if (!state.practiceTimerRunning && practiceTimerHandle) {
+        clearInterval(practiceTimerHandle);
+        practiceTimerHandle = null;
+      }
+
+      if (state.gameClockRunning && !gameClockHandle) {
+        gameClockHandle = setInterval(() => {
+          if (state.gameClockSec > 0) {
+            state.gameClockSec--;
+            saveAndBroadcast();
+            renderGame();
+          } else {
+            state.gameClockRunning = false;
+            clearInterval(gameClockHandle);
+            gameClockHandle = null;
+            saveAndBroadcast();
+            renderGame();
+          }
+        }, 1000);
+      } else if (!state.gameClockRunning && gameClockHandle) {
+        clearInterval(gameClockHandle);
+        gameClockHandle = null;
+      }
+    }
+
+    function toggleTvMode() {
+      document.body.classList.toggle('tv-clean');
+    }
+
+    function openControllerWindow() {
+      const url = `${window.location.origin}${window.location.pathname}?mode=controller`;
+      window.open(url, '_blank', 'width=980,height=720');
+    }
+
+    /* =====================================================================
+       LOGOS UPLOAD MODAL
+       ===================================================================== */
+    function openLogoModal() {
+      const grid = document.getElementById('logoGrid');
+      const teamNames = Object.keys(TEAMS);
+      grid.innerHTML = teamNames.map(name => {
+        const slug = slugify(name);
+        return `
+          <div class="bg-ncfc-panel border border-white/10 rounded-xl p-3 flex flex-col items-center text-center gap-2">
+            <div class="w-16 h-16 flex items-center justify-center" id="preview-${slug}"></div>
+            <div class="text-xs font-black text-white">${name}</div>
+            <div class="text-[10px] text-white/50">${TEAMS[name].division} • ${slug}.png</div>
+            <div class="flex items-center gap-1.5 mt-1">
+              <label class="px-2.5 py-1 rounded bg-ncfc-teal/20 hover:bg-ncfc-teal/35 border border-ncfc-teal/50 text-ncfc-teal text-[11px] font-bold cursor-pointer">
+                Upload
+                <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event, '${name.replace(/'/g, "\\'")}')" />
+              </label>
+              <button onclick="clearSingleLogo('${name.replace(/'/g, "\\'")}')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-white/75 text-[11px] font-bold cursor-pointer">
+                Reset
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      teamNames.forEach(name => {
+        const el = document.getElementById(`preview-${slugify(name)}`);
+        if (el) renderLogoInto(el, name);
+      });
+
+      document.getElementById('logoModal').classList.remove('hidden');
+    }
+
+    function closeLogoModal() {
+      document.getElementById('logoModal').classList.add('hidden');
+    }
+
+    function handleLogoUpload(evt, teamName) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        customLogos[teamName] = reader.result;
+        try {
+          localStorage.setItem(STORAGE_KEY_LOGOS, JSON.stringify(customLogos));
+        } catch (e) {}
+        if (channel) channel.postMessage({ type: 'LOGOS', payload: customLogos });
+        const el = document.getElementById(`preview-${slugify(teamName)}`);
+        if (el) renderLogoInto(el, teamName);
+        renderAll();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearSingleLogo(teamName) {
+      delete customLogos[teamName];
+      try {
+        localStorage.setItem(STORAGE_KEY_LOGOS, JSON.stringify(customLogos));
+      } catch (e) {}
+      if (channel) channel.postMessage({ type: 'LOGOS', payload: customLogos });
+      const el = document.getElementById(`preview-${slugify(teamName)}`);
+      if (el) renderLogoInto(el, teamName);
+      renderAll();
+    }
+
+    function resetAllLogos() {
+      customLogos = {};
+      try {
+        localStorage.removeItem(STORAGE_KEY_LOGOS);
+      } catch (e) {}
+      if (channel) channel.postMessage({ type: 'LOGOS', payload: customLogos });
+      openLogoModal();
+      renderAll();
+    }
+
+    /* =====================================================================
+       KEYBOARD SHORTCUTS
+       ===================================================================== */
+    document.addEventListener('keydown', (e) => {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'h') {
+        toggleTvMode();
+      } else if (key === ' ' && state.mode === 'game') {
+        e.preventDefault();
+        toggleGameClock();
+      } else if (key === 'q' && state.mode === 'game') {
+        addScore('home', 1);
+      } else if (key === 'a' && state.mode === 'game') {
+        addScore('home', -1);
+      } else if (key === 'w' && state.mode === 'game') {
+        addScore('away', 1);
+      } else if (key === 's' && state.mode === 'game') {
+        addScore('away', -1);
+      }
+    });
+
+    /* =====================================================================
+       INIT
+       ===================================================================== */
+    loadSaved();
+    populatePracticeSelect();
+    populateGameSelect(GAMES[state.gameIndex]?.week || 1);
+    renderAll();
+  </script>
+</body>
+</html>
