@@ -406,7 +406,7 @@
       <div class="px-6 py-4 bg-ncfc-deep border-b border-white/10 flex items-center justify-between">
         <div>
           <h3 class="text-lg font-black text-white">Team Logos (20 Teams)</h3>
-          <p class="text-xs text-white/65 mt-0.5">Upload your PNG/SVG logos here (saved locally in this browser), or place files in <code class="text-ncfc-teal">logos/{team-slug}.png</code> when hosting on Netlify.</p>
+          <p class="text-xs text-white/65 mt-0.5">Upload your PNG/SVG logos here (saved locally in this browser), or place files in <code class="text-ncfc-teal">logos/{division}_{team}.png</code> when hosting on Netlify.</p>
         </div>
         <div class="flex items-center gap-2">
           <button onclick="resetAllLogos()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer">Reset All</button>
@@ -440,6 +440,29 @@
     /* =====================================================================
        DATA: 20 TEAMS, PRACTICE SCHEDULE (10 SLOTS), 60-GAME SCHEDULE (W1–W6)
        ===================================================================== */
+    const DEFAULT_LOGOS = {
+      'Kangaroos':     'logos/K5_kangaroos.png',
+      'Falcons':       'logos/K5_falcons.png',
+      'Bucks':         'logos/1st-2nd_bucks.png',
+      'Bulls':         'logos/1st-2nd_bulls.png',
+      'Knicks':        'logos/1st-2nd_knicks.png',
+      'Pelicans':      'logos/1st-2nd_pelicans.png',
+      'Spurs':         'logos/1st-2nd_spurs.png',
+      'Warriors':      'logos/1st-2nd_warriors.png',
+      'Cavaliers':     'logos/3rd-4th_cavaliers.png',
+      'Celtics':       'logos/3rd-4th_celtics.png',
+      'Clippers':      'logos/3rd-4th_clippers.png',
+      'Hawks':         'logos/3rd-4th_hawks.png',
+      'Thunder':       'logos/3rd-4th_thunder.png',
+      'Trail Blazers': 'logos/3rd-4th_trail_blazers.png',
+      'Grizzlies':     'logos/5th-6th_grizzlies.png',
+      'Heat':          'logos/5th-6th_heat.png',
+      'Hornets':       'logos/5th-6th_hornets.png',
+      'Kings':         'logos/5th-6th_kings.png',
+      'Nuggets':       'logos/5th-6th_nuggets.png',
+      'Pacers':        'logos/5th-6th_pacers.png'
+    };
+
     const TEAMS = {
       'Kangaroos':     { division: 'K5',       coach: 'Jacob McCoy',     primary: '#66cdd4', secondary: '#17222f', initials: 'KNG' },
       'Falcons':       { division: 'K5',       coach: 'Tyler Thompson',  primary: '#e8601c', secondary: '#1f2e40', initials: 'FLC' },
@@ -675,8 +698,17 @@
     }
 
     function renderLogoInto(containerEl, teamName) {
-      if (customLogos[teamName]) {
-        containerEl.innerHTML = `<img src="${customLogos[teamName]}" alt="${teamName} Logo" class="w-full h-full object-contain drop-shadow-2xl rounded-2xl" />`;
+      const src = customLogos[teamName] || DEFAULT_LOGOS[teamName];
+      if (src) {
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = `${teamName} Logo`;
+        img.className = 'w-full h-full object-contain drop-shadow-2xl rounded-2xl';
+        img.onerror = () => {
+          containerEl.innerHTML = buildBadgeSVG(teamName);
+        };
+        containerEl.innerHTML = '';
+        containerEl.appendChild(img);
       } else {
         containerEl.innerHTML = buildBadgeSVG(teamName);
       }
@@ -1049,7 +1081,7 @@
           <div class="bg-ncfc-panel border border-white/10 rounded-xl p-3 flex flex-col items-center text-center gap-2">
             <div class="w-16 h-16 flex items-center justify-center" id="preview-${slug}"></div>
             <div class="text-xs font-black text-white">${name}</div>
-            <div class="text-[10px] text-white/50">${TEAMS[name].division} • ${slug}.png</div>
+            <div class="text-[10px] text-white/50">${TEAMS[name].division} • ${(DEFAULT_LOGOS[name] || `${slug}.png`).replace('logos/', '')}</div>
             <div class="flex items-center gap-1.5 mt-1">
               <label class="px-2.5 py-1 rounded bg-ncfc-teal/20 hover:bg-ncfc-teal/35 border border-ncfc-teal/50 text-ncfc-teal text-[11px] font-bold cursor-pointer">
                 Upload
