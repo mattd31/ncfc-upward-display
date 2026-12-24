@@ -180,6 +180,8 @@
         <button onclick="resetPracticeTimer()" class="text-xs font-bold text-white/75 hover:text-white cursor-pointer">Reset</button>
         <span class="text-white/25">|</span>
         <button onclick="toggleWelcomeBanner()" id="btnWelcomeToggle" class="text-xs font-bold text-white/75 hover:text-white cursor-pointer">Banner: ON</button>
+        <span class="text-white/25">|</span>
+        <button onclick="toggleAutoPractice()" id="btnAutoPracticeToggle" class="text-xs font-bold text-ncfc-teal hover:underline cursor-pointer" title="Automatically switch to the active practice slot 5 minutes before start time">Auto: ON</button>
       </div>
     </div>
 
@@ -486,17 +488,19 @@
       'Grizzlies':     { division: '5th–6th',  coach: 'Megan Beirne',    primary: '#5d76a9', secondary: '#12173f', initials: 'GRZ' }
     };
 
+    // day: 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat; startMin: minutes after midnight
+    const LEAD_MINUTES = 5; // Switch logos 5 minutes before scheduled practice start
     const PRACTICE_SLOTS = [
-      { id: 'sun-430', label: 'Sun 4:30 PM', courtA: 'Pacers',        courtB: 'Hornets'   },
-      { id: 'mon-530', label: 'Mon 5:30 PM', courtA: 'Bulls',         courtB: 'Thunder'   },
-      { id: 'mon-630', label: 'Mon 6:30 PM', courtA: 'Bucks',         courtB: 'Heat'      },
-      { id: 'mon-730', label: 'Mon 7:30 PM', courtA: 'Nuggets',       courtB: 'Celtics'   },
-      { id: 'tue-530', label: 'Tue 5:30 PM', courtA: 'Kangaroos',     courtB: 'Warriors'  },
-      { id: 'tue-630', label: 'Tue 6:30 PM', courtA: 'Kings',         courtB: 'Hawks'     },
-      { id: 'tue-730', label: 'Tue 7:30 PM', courtA: 'Clippers',      courtB: 'Pelicans'  },
-      { id: 'thu-530', label: 'Thu 5:30 PM', courtA: 'Trail Blazers', courtB: 'Grizzlies' },
-      { id: 'thu-630', label: 'Thu 6:30 PM', courtA: 'Falcons',       courtB: 'Spurs'     },
-      { id: 'thu-730', label: 'Thu 7:30 PM', courtA: 'Cavaliers',     courtB: 'Knicks'    }
+      { id: 'sun-430', label: 'Sun 4:30 PM', day: 0, startMin: 16 * 60 + 30, courtA: 'Pacers',        courtB: 'Hornets'   },
+      { id: 'mon-530', label: 'Mon 5:30 PM', day: 1, startMin: 17 * 60 + 30, courtA: 'Bulls',         courtB: 'Thunder'   },
+      { id: 'mon-630', label: 'Mon 6:30 PM', day: 1, startMin: 18 * 60 + 30, courtA: 'Bucks',         courtB: 'Heat'      },
+      { id: 'mon-730', label: 'Mon 7:30 PM', day: 1, startMin: 19 * 60 + 30, courtA: 'Nuggets',       courtB: 'Celtics'   },
+      { id: 'tue-530', label: 'Tue 5:30 PM', day: 2, startMin: 17 * 60 + 30, courtA: 'Kangaroos',     courtB: 'Warriors'  },
+      { id: 'tue-630', label: 'Tue 6:30 PM', day: 2, startMin: 18 * 60 + 30, courtA: 'Kings',         courtB: 'Hawks'     },
+      { id: 'tue-730', label: 'Tue 7:30 PM', day: 2, startMin: 19 * 60 + 30, courtA: 'Clippers',      courtB: 'Pelicans'  },
+      { id: 'thu-530', label: 'Thu 5:30 PM', day: 4, startMin: 17 * 60 + 30, courtA: 'Trail Blazers', courtB: 'Grizzlies' },
+      { id: 'thu-630', label: 'Thu 6:30 PM', day: 4, startMin: 18 * 60 + 30, courtA: 'Falcons',       courtB: 'Spurs'     },
+      { id: 'thu-730', label: 'Thu 7:30 PM', day: 4, startMin: 19 * 60 + 30, courtA: 'Cavaliers',     courtB: 'Knicks'    }
     ];
 
     const GAMES = [
@@ -578,6 +582,7 @@
     let state = {
       mode: 'practice',         // 'practice' | 'game'
       practiceSlotIdx: 0,
+      autoPractice: true,       // Auto-switch slot based on current day/time (-5 min lead)
       practiceView: 'split',    // 'split' | 'courtA' | 'courtB'
       showWelcome: true,
       practiceTimerSec: 3600,
@@ -735,6 +740,13 @@
       document.getElementById('btnPracticeTimerToggle').textContent = state.practiceTimerRunning ? 'Pause Timer' : 'Start Timer';
       document.getElementById('practiceBanner').classList.toggle('hidden', !state.showWelcome);
       document.getElementById('btnWelcomeToggle').textContent = `Banner: ${state.showWelcome ? 'ON' : 'OFF'}`;
+      const autoBtn = document.getElementById('btnAutoPracticeToggle');
+      if (autoBtn) {
+        autoBtn.textContent = `Auto: ${state.autoPractice ? 'ON' : 'OFF'}`;
+        autoBtn.className = state.autoPractice
+          ? 'text-xs font-bold text-ncfc-teal hover:underline cursor-pointer'
+          : 'text-xs font-bold text-white/50 hover:text-white cursor-pointer';
+      }
 
       // Court A
       renderLogoInto(document.getElementById('courtALogo'), slot.courtA);
@@ -885,13 +897,64 @@
       renderAll();
     }
 
+    function getAutoPracticeSlotIndex(now = new Date()) {
+      const day = now.getDay();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+
+      // 1. Check today's slots first
+      const todayIndices = PRACTICE_SLOTS
+        .map((s, idx) => ({ s, idx }))
+        .filter(({ s }) => s.day === day);
+
+      if (todayIndices.length > 0) {
+        // Pick the latest slot whose (startMin - LEAD_MINUTES) has been reached
+        let activeIdx = null;
+        for (const { s, idx } of todayIndices) {
+          if (nowMin >= s.startMin - LEAD_MINUTES) {
+            activeIdx = idx;
+          }
+        }
+        // If before the first slot of today, queue up today's first slot
+        return activeIdx !== null ? activeIdx : todayIndices[0].idx;
+      }
+
+      // 2. Otherwise (Wed/Fri/Sat), show the next upcoming practice slot in the week
+      for (let offset = 1; offset <= 7; offset++) {
+        const nextDay = (day + offset) % 7;
+        const nextIdx = PRACTICE_SLOTS.findIndex(s => s.day === nextDay);
+        if (nextIdx !== -1) return nextIdx;
+      }
+      return 0;
+    }
+
+    function applyAutoPracticeSchedule(forceRender = false) {
+      if (!state.autoPractice || state.mode !== 'practice') return;
+      const targetIdx = getAutoPracticeSlotIndex(new Date());
+      if (targetIdx !== state.practiceSlotIdx || forceRender) {
+        state.practiceSlotIdx = targetIdx;
+        saveAndBroadcast();
+        renderAll();
+      }
+    }
+
+    function toggleAutoPractice() {
+      state.autoPractice = !state.autoPractice;
+      if (state.autoPractice) {
+        state.practiceSlotIdx = getAutoPracticeSlotIndex(new Date());
+      }
+      saveAndBroadcast();
+      renderAll();
+    }
+
     function selectPracticeSlot(idx) {
+      state.autoPractice = false; // Manual override pauses auto-switch
       state.practiceSlotIdx = Number(idx);
       saveAndBroadcast();
       renderAll();
     }
 
     function shiftPracticeSlot(delta) {
+      state.autoPractice = false; // Manual override pauses auto-switch
       const len = PRACTICE_SLOTS.length;
       state.practiceSlotIdx = (state.practiceSlotIdx + delta + len) % len;
       saveAndBroadcast();
@@ -1171,9 +1234,14 @@
        INIT
        ===================================================================== */
     loadSaved();
+    if (state.autoPractice && state.mode === 'practice') {
+      state.practiceSlotIdx = getAutoPracticeSlotIndex(new Date());
+    }
     populatePracticeSelect();
     populateGameSelect(GAMES[state.gameIndex]?.week || 1);
     renderAll();
+    // Check clock every 10 seconds to flip practice logos 5 min before each start time
+    setInterval(() => applyAutoPracticeSchedule(false), 10000);
   </script>
 </body>
 </html>
